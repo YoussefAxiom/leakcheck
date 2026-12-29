@@ -52,6 +52,11 @@ chmod +x .git/hooks/pre-commit
 
 `.leakcheck-ignore` takes one entry per line: a path (`tests/fixtures/dirty/config.py`), a path with a rule (`config.py:github-token`), or the fingerprint printed next to a finding (`b5565c116f58f9f0`). Fingerprints are a hash of path + rule + secret, so they survive line moves and stay valid only for that exact value.
 
+This repository ships a `.leakcheck-ignore` that exempts `tests/test_leakcheck.py`, because that file is full of the fake
+secrets the rules are meant to catch. CI scans the whole tree (`leakcheck . --exclude 'tests/fixtures/**'`), so an
+accidental secret anywhere else still fails the build, while the fixture tree keeps being scanned on purpose by its own
+step, which expects exit code 1.
+
 ## A real run
 
 Against the fixture that ships with the repository:

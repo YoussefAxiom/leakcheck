@@ -33,6 +33,6 @@ jobs:
             exit 1
           fi
       - name: The tool must pass on its own source tree
-        run: leakcheck leakcheck tests/test_leakcheck.py --format json
+        run: leakcheck . --exclude 'tests/fixtures/**' --format json
       - name: SARIF output is valid JSON
         run: leakcheck tests/fixtures/dirty --format sarif | python -c "import json,sys; d=json.load(sys.stdin); assert d['version']=='2.1.0'; print('sarif ok', len(d['runs'][0]['results']), 'results')"

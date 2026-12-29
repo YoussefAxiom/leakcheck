@@ -189,5 +189,26 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 1)
 
 
+class SelfScanTests(unittest.TestCase):
+    """The repository must stay clean under its own scanner."""
+
+    def test_repository_self_scan_has_no_findings(self):
+        root = Path(__file__).resolve().parents[1]
+        allowlist = Allowlist.load(root / ".leakcheck-ignore")
+        result = scan_path(root, allowlist, ["tests/fixtures/**"])
+        self.assertGreater(result.files_scanned, 5)
+        self.assertEqual(
+            [f"{f.path}:{f.line} {f.rule_id}" for f in result.findings],
+            [],
+            "leakcheck found something in its own tree",
+        )
+
+    def test_allowlist_exempts_only_the_test_file(self):
+        root = Path(__file__).resolve().parents[1]
+        allowlist = Allowlist.load(root / ".leakcheck-ignore")
+        self.assertIn("tests/test_leakcheck.py", allowlist.entries)
+        self.assertNotIn("leakcheck/scanner.py", allowlist.entries)
+
+
 if __name__ == "__main__":
     unittest.main()
