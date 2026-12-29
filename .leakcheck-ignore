@@ -1,0 +1,4 @@
+# Fixtures live in the tests, on purpose: they are the fake secrets the rules
+# are supposed to catch, so the test file and the fixture tree are exempt from
+# the repository's own scan. Real secrets are never allowlisted by path.
+tests/test_leakcheck.py
