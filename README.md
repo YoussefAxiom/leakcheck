@@ -144,3 +144,9 @@ $ echo $?
 ## License
 
 MIT
+
+## Interview question
+
+**Why is a provider token prefix a high-severity rule while a high-entropy string is only medium?**
+
+Because the false-positive rate decides whether the tool survives contact with a team. A prefix like `ghp_` or `AKIA` plus the right length is close to deterministic, so it fails the build; entropy alone also fires on hashes, test fixtures and base64 blobs, so it warns at medium and does not block. A scanner that blocks on noise gets switched off, and a switched-off scanner finds nothing.
