@@ -13,5 +13,5 @@
 | --- | --- | --- |
 | Uploaded | done | this repository |
 | Explained | done | the README states each rule, its severity and why placeholders are ignored |
-| Practiced | done | run over real trees and staged changes, tested in CI |
-| Mastered | **not claimed** | would need a measured false-positive and false-negative rate over a corpus of real repositories |
+| Practiced | **not recorded** | the rule is that this level needs Youssef to have solved an exercise himself; nothing stored here is evidence of that |
+| Mastered | **not recorded** | needs evidence beyond the level above, and the cell stays empty without it |
