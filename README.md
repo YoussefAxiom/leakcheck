@@ -99,7 +99,7 @@ The matches are redacted in every output format, including JSON and SARIF: the r
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v    # 24 tests
+python -m unittest discover -s tests -v    # 26 tests
 ```
 
 Covered: each pattern rule, placeholder suppression, plain text that must not match, entropy maths, redaction, the dirty and clean fixtures, allowlisting by path, by path+rule and by fingerprint, exclude globs, the three report formats including SARIF structure, the CLI exit codes, and staged-only scanning inside a throwaway git repository. CI runs the suite on Python 3.10 and 3.12, asserts the dirty fixture exits `1`, asserts the tool's own source tree is clean, and validates the SARIF output.
