@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leakcheck"
+version = "1.0.0"
+description = "Find secrets in a repository before they are pushed"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Youssef Ahmed" }]
+keywords = ["security", "secrets", "secret-scanning", "sarif", "ci"]
+dependencies = []
+
+[project.scripts]
+leakcheck = "leakcheck.cli:main"
+
+[tool.setuptools]
+packages = ["leakcheck"]

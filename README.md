@@ -1,0 +1,141 @@
+# leakcheck
+
+**Finds secrets in a repository before they are pushed.**
+
+A leaked key is not a bug you fix later, it is a key you revoke. `leakcheck` scans a working tree, or only the files staged for the next commit, for credentials: cloud keys, tokens, private key blocks, database URLs with passwords, and high-entropy strings assigned to names like `api_key`. Findings are redacted, stable enough to allowlist, and printable as SARIF so GitHub code scanning can show them.
+
+Python 3.9+, standard library only, no network calls, no telemetry.
+
+[![ci](https://github.com/YoussefAxiom/leakcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/YoussefAxiom/leakcheck/actions/workflows/ci.yml)
+
+## Why it exists
+
+The expensive failure is not a clever attack, it is a `config.py` with a live AWS key committed at 2am and pushed to a public repository three minutes later. A scanner that runs in a second and exits non-zero is the difference between rotating one key and rotating every key.
+
+## What it checks
+
+| rule | what it matches | severity |
+| --- | --- | --- |
+| `aws-access-key-id` | `AKIA`/`ASIA` + 16 uppercase alphanumerics | high |
+| `aws-secret-access-key` | a 40-character value assigned to an AWS secret key name | high |
+| `github-token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` tokens | high |
+| `slack-token` | `xoxb-`, `xoxp-`, `xoxa-`, `xoxr-`, `xoxs-` | high |
+| `google-api-key` | `AIza` + 35 characters | high |
+| `stripe-live-key` | `sk_live_` keys | high |
+| `private-key-block` | `-----BEGIN … PRIVATE KEY-----` | high |
+| `jwt` | three base64url segments starting with `eyJ` | medium |
+| `database-url-with-password` | `postgres://`, `mysql://`, `mongodb://`, `redis://` with a password | high |
+| `high-entropy-secret` | a value of 20+ characters with Shannon entropy ≥ 4.0 assigned to a name like `api_key`, `token`, `secret`, `password` | medium |
+
+Placeholders are ignored on purpose (`your_api_key_here`, `xxxxxxxx`, `${GITHUB_TOKEN}`, `changeme`, `<...>`, `%()s`), because a scanner that cries wolf on every template gets switched off.
+
+## Use it
+
+```bash
+python -m pip install -e .
+leakcheck .                        # scan the current tree
+leakcheck --staged                 # only what is staged (pre-commit hook)
+leakcheck src/ config/ --format json
+leakcheck . --format sarif > leakcheck.sarif
+```
+
+Exit codes: `0` no high-severity findings, `1` at least one high-severity finding, `2` the scan itself failed.
+
+A pre-commit hook:
+
+```bash
+printf '#!/bin/sh\nexec leakcheck --staged\n' > .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+```
+
+### Allowlisting
+
+`.leakcheck-ignore` takes one entry per line: a path (`tests/fixtures/dirty/config.py`), a path with a rule (`config.py:github-token`), or the fingerprint printed next to a finding (`b5565c116f58f9f0`). Fingerprints are a hash of path + rule + secret, so they survive line moves and stay valid only for that exact value.
+
+## A real run
+
+Against the fixture that ships with the repository:
+
+```
+$ leakcheck tests/fixtures/dirty
+HIGH   config.py:2:22  aws-access-key-id  AKIA************MPLE
+       AWS access key id (fingerprint b5565c116f58f9f0)
+HIGH   config.py:3:17  github-token  ghp_********************************wxyz
+       GitHub token (fingerprint d01c77dde6a21517)
+HIGH   config.py:4:17  database-url-with-password  post******************************************/app
+       Database URL containing a password (fingerprint b9665e32963e2d63)
+MEDIUM config.py:5:12  high-entropy-secret  Xk9f************************D0gA
+       high-entropy value assigned to 'api_key' (fingerprint 1de489b8ccda11a1)
+
+scanned 2 files (0.4 KiB), skipped 0; 4 finding(s), 3 high severity
+$ echo $?
+1
+```
+
+Against two real repositories on the same machine (the C++ stress tester and the URL shortener from my GitHub):
+
+```
+$ leakcheck ~/projects/cpp-stress-lab ~/projects/shortlink-api --exclude 'build/*'
+scanned 36 files (100.4 KiB), skipped 2; 0 finding(s), 0 high severity
+$ echo $?
+0
+```
+
+The matches are redacted in every output format, including JSON and SARIF: the report shows enough to find the line, never enough to use the key.
+
+## Design notes
+
+- **One pass per file, cheap rules.** Regex patterns first, then the entropy check only on assignments whose name looks like a credential. Files over 2 MiB and binary suffixes are skipped, and `.git`, `node_modules`, `venv`, `dist`, `build` are never walked.
+- **Redaction is the default, not an option.** `Finding.match` is built by `redact()`, which keeps four characters at each end. A test asserts the JSON output never contains the full secret.
+- **Fingerprints instead of line numbers.** Allowlisting by line number breaks the moment someone adds an import above it.
+- **SARIF 2.1.0 output** with `partialFingerprints`, so GitHub code scanning deduplicates findings across pushes.
+- **No network.** Nothing is checked against a live API; this is a local, deterministic scan you can run in CI on every commit.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v    # 24 tests
+```
+
+Covered: each pattern rule, placeholder suppression, plain text that must not match, entropy maths, redaction, the dirty and clean fixtures, allowlisting by path, by path+rule and by fingerprint, exclude globs, the three report formats including SARIF structure, the CLI exit codes, and staged-only scanning inside a throwaway git repository. CI runs the suite on Python 3.10 and 3.12, asserts the dirty fixture exits `1`, asserts the tool's own source tree is clean, and validates the SARIF output.
+
+## License
+
+MIT
+
+---
+
+## بالعربي
+
+**أداة بتلاقي المفاتيح والأسرار قبل ما تترفع على المستودع.**
+
+المفتاح اللي بيتسرب مش باج بتصلحه بعدين — هو مفتاح بتلغيه. الأداة دي بتفحص مجلد المشروع، أو الملفات المرحّلة (staged) بس قبل الكوميت، وبتدوّر على: مفاتيح AWS، توكنات GitHub وSlack وGoogle وStripe، بلوكات المفاتيح الخاصة، روابط قواعد بيانات فيها باسورد، وأي نص عالي العشوائية متسند لاسم زي `api_key`.
+
+**المميزات**
+
+- القيم الحساسة بتتغطى في كل أشكال المخرجات (نص، JSON، SARIF) — بتشوف مكان المشكلة مش المفتاح نفسه.
+- استثناء الـplaceholders (`your_api_key_here`، `xxxx`، `${TOKEN}`) عشان الأداة متبقاش ضوضاء وتتبطّل.
+- قائمة استثناءات `.leakcheck-ignore` بالمجلد أو بالـrule أو بالـfingerprint (هاش من المسار + القاعدة + القيمة)، فالأسطر بتتحرك والاستثناء بيفضل صح.
+- مخرجات SARIF 2.1.0 تتنشر على GitHub code scanning، وكود خروج واضح: `0` نضيف، `1` فيه خطر، `2` الفحص نفسه فشل.
+- تشتغل كـpre-commit hook في ثانية، من غير إنترنت ولا مكتبات خارجية.
+
+**مثال حقيقي** على مجلد فيه أسرار مزيفة (fixtures):
+
+```
+$ leakcheck tests/fixtures/dirty
+HIGH   config.py:2:22  aws-access-key-id  AKIA************MPLE
+HIGH   config.py:3:17  github-token  ghp_********************************wxyz
+HIGH   config.py:4:17  database-url-with-password  post******************************************/app
+MEDIUM config.py:5:12  high-entropy-secret  Xk9f************************D0gA
+scanned 2 files (0.4 KiB), skipped 0; 4 finding(s), 3 high severity
+$ echo $?
+1
+```
+
+وعلى مشروعين حقيقيين (cpp-stress-lab وshortlink-api): **36 ملف، صفر نتائج**.
+
+**الاختبارات:** ٢٤ اختبار (`python -m unittest discover -s tests -v`) بيغطّوا كل قاعدة، والاستثناءات، والـentropy، والـredaction، والتلات أشكال مخرجات، وأكواد الخروج، وفحص الـstaged جوه مستودع git مؤقت.
+
+## License
+
+MIT
