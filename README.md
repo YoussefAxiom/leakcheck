@@ -8,6 +8,10 @@ Python 3.9+, standard library only, no network calls, no telemetry.
 
 [![ci](https://github.com/YoussefAxiom/leakcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/YoussefAxiom/leakcheck/actions/workflows/ci.yml)
 
+## Why there is no live demo
+
+`leakcheck` is a command-line tool: it reads a repository on disk and exits non-zero when it finds a secret. There is no HTTP API to host, so the honest demo is the command itself - see [Use it](#use-it) and the recorded run in [A real run](#a-real-run) below.
+
 ## Why it exists
 
 The expensive failure is not a clever attack, it is a `config.py` with a live AWS key committed at 2am and pushed to a public repository three minutes later. A scanner that runs in a second and exits non-zero is the difference between rotating one key and rotating every key.
