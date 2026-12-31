@@ -43,14 +43,28 @@ leakcheck src/ config/ --format json
 leakcheck . --format sarif > leakcheck.sarif
 ```
 
-Exit codes: `0` no high-severity findings, `1` at least one high-severity finding, `2` the scan itself failed.
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | the scan ran and found nothing at or above the `--fail-on` severity (default `high`) |
+| `1` | the scan ran and found at least one finding at or above that severity |
+| `2` | the scan itself failed: git failed, the path does not exist, or **zero files were scanned** |
+
+`--fail-on low|medium|high` sets the threshold (`high` by default, so the exit code is what it always was).
+A scan that read zero files exits `2` rather than `0`: "scanned 0 files, 0 findings" is what a scan of the
+wrong directory looks like, and a security tool must never print that as a pass.
 
 A pre-commit hook:
 
 ```bash
-printf '#!/bin/sh\nexec leakcheck --staged\n' > .git/hooks/pre-commit
+printf '#!/bin/sh\nexec leakcheck --staged --fail-on medium\n' > .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
+
+A hook should fail on `medium` too: a high-entropy secret that no pattern names is still a secret, and a
+hook that only stops `high` lets it through. Pass the repository explicitly (`--staged "$(git rev-parse
+--show-toplevel)"`) if the hook may run from anywhere other than the repository root.
 
 ### Allowlisting
 
@@ -143,7 +157,7 @@ $ echo $?
 
 وعلى مشروعين حقيقيين (cpp-stress-lab وshortlink-api): **36 ملف، صفر نتائج**.
 
-**الاختبارات:** ٢٤ اختبار (`python -m unittest discover -s tests -v`) بيغطّوا كل قاعدة، والاستثناءات، والـentropy، والـredaction، والتلات أشكال مخرجات، وأكواد الخروج، وفحص الـstaged جوه مستودع git مؤقت.
+**الاختبارات:** ٣٣ اختبار (`python -m unittest discover -s tests -v`) بيغطّوا كل قاعدة، والاستثناءات، والـentropy، والـredaction، والتلات أشكال مخرجات، وأكواد الخروج، وفحص الـstaged جوه مستودع git مؤقت.
 
 ## License
 

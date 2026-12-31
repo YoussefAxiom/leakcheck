@@ -212,3 +212,80 @@ class SelfScanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StagedPathTests(unittest.TestCase):
+    """--staged has to scan the repository it was pointed at, not the current directory."""
+
+    def _repo(self, path: Path) -> Path:
+        subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=path, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=path, check=True)
+        return path
+
+    def test_staged_scan_reads_the_repository_it_is_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            self._repo(repo)
+            (repo / "secret.py").write_text('token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"\n')
+            subprocess.run(["git", "add", "secret.py"], cwd=repo, check=True)
+
+            # Run from somewhere else entirely, the way a hook invoked from another
+            # project (or a script with a different cwd) would.
+            elsewhere = Path(tmp) / "elsewhere"
+            elsewhere.mkdir()
+            cwd = Path.cwd()
+            try:
+                import os
+
+                os.chdir(elsewhere)
+                with redirect_stdout(io.StringIO()) as buffer:
+                    code = cli_main(["--staged", str(repo)])
+            finally:
+                os.chdir(cwd)
+
+            self.assertEqual(code, 1, "the staged secret in the given path was not reported")
+            self.assertIn("github-token", buffer.getvalue())
+
+    def test_staged_scan_with_nothing_staged_is_an_error_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(Path(tmp))
+
+            with redirect_stdout(io.StringIO()):
+                code = cli_main(["--staged", str(repo)])
+
+            self.assertEqual(code, 2)
+
+    def test_scanning_an_empty_directory_is_an_error_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with redirect_stdout(io.StringIO()):
+                code = cli_main([tmp])
+
+            self.assertEqual(code, 2)
+
+
+class FailOnTests(unittest.TestCase):
+    """--fail-on decides which severity fails the build; the default stays high."""
+
+    MEDIUM_ONLY = 'api_key = "Xk9fQ2mZ7pL4vT8sR1nB6wY3cJ5hD0gA"\n'
+
+    def _scan(self, *extra: str) -> int:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "config.py").write_text(self.MEDIUM_ONLY)
+            with redirect_stdout(io.StringIO()) as buffer:
+                code = cli_main([tmp, *extra])
+            self.assertIn("MEDIUM", buffer.getvalue())
+            return code
+
+    def test_a_medium_finding_does_not_fail_by_default(self):
+        self.assertEqual(self._scan(), 0)
+
+    def test_fail_on_medium_fails_on_a_medium_finding(self):
+        self.assertEqual(self._scan("--fail-on", "medium"), 1)
+
+    def test_fail_on_low_also_fails_on_a_medium_finding(self):
+        self.assertEqual(self._scan("--fail-on", "low"), 1)
+
+    def test_fail_on_high_ignores_a_medium_finding(self):
+        self.assertEqual(self._scan("--fail-on", "high"), 0)
